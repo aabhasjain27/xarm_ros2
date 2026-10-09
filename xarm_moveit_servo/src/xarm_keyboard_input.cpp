@@ -34,7 +34,7 @@ KeyboardReader keyboard_reader_;
 
 
 KeyboardServoPub::KeyboardServoPub(rclcpp::Node::SharedPtr& node)
-: dof_(6), ros_queue_size_(10),
+: dof_(7), ros_queue_size_(10),
 cartesian_command_in_topic_("/servo_server/delta_twist_cmds"), 
 joint_command_in_topic_("/servo_server/delta_joint_cmds"), 
 robot_link_command_frame_("link_base"), 

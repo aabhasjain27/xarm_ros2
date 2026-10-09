@@ -5,6 +5,7 @@
 # All rights reserved.
 #
 # Author: Vinman <vinman.wen@ufactory.cc> <vinman.cub@gmail.com>
+# edited by Aabhas Jain
 
 import os
 import yaml
@@ -20,7 +21,8 @@ from launch_ros.actions import Node
 from launch.event_handlers import OnProcessExit
 from uf_ros_lib.moveit_configs_builder import MoveItConfigsBuilder
 from uf_ros_lib.uf_robot_utils import load_yaml, generate_ros2_control_params_temp_file
-
+from launch.actions import ExecuteProcess, RegisterEventHandler
+from launch.event_handlers import OnProcessStart
 
 def launch_setup(context, *args, **kwargs):
     robot_ip = LaunchConfiguration('robot_ip', default='')
@@ -65,9 +67,11 @@ def launch_setup(context, *args, **kwargs):
     # 1: xbox360 wired
     # 2: xbox360 wireless
     # 3: spacemouse wireless
-    joystick_type = LaunchConfiguration('joystick_type', default=1)
-    ros_namespace = LaunchConfiguration('ros_namespace', default='').perform(context)
-
+    # joystick_type = LaunchConfiguration('joystick_type', default=1)
+    raw_ns = hw_ns.perform(context)
+    ros_namespace = raw_ns.strip('/')
+    cm_service_prefix = f'/{ros_namespace}' if ros_namespace else ''
+    
     moveit_config_package_name = 'xarm_moveit_config'
     controllers_name = 'controllers' if ros2_control_plugin.perform(context) == 'uf_robot_hardware/UFRobotSystemHardware' else 'fake_controllers'
     xarm_type = '{}{}'.format(robot_type.perform(context), dof.perform(context) if robot_type.perform(context) in ('xarm', 'lite') else '')
@@ -132,9 +136,15 @@ def launch_setup(context, *args, **kwargs):
     robot_description_parameters.update(moveit_config.planning_pipelines)
 
     servo_yaml = load_yaml('xarm_moveit_servo', "config/xarm_moveit_servo_config.yaml")
-    servo_yaml['move_group_name'] = xarm_type
+    full_group_name = '{}{}'.format(prefix.perform(context), xarm_type)
+    servo_yaml['move_group_name'] = full_group_name
+    servo_yaml['robot_link_command_frame'] = '{}{}'.format(prefix.perform(context), 'link_base')
+    servo_yaml['planning_frame'] = '{}{}'.format(prefix.perform(context), 'link_base')
+    servo_yaml['ee_frame_name'] = '{}{}'.format(prefix.perform(context), 'link_eef')
+    
     xarm_traj_controller = '{}{}_traj_controller'.format(prefix.perform(context), xarm_type)
-    servo_yaml['command_out_topic'] = '/{}/joint_trajectory'.format(xarm_traj_controller)
+    servo_yaml['command_out_topic'] = '{}/joint_trajectory'.format(xarm_traj_controller)
+    servo_yaml['joint_topic'] = f'{cm_service_prefix}/joint_states'
     servo_params = {"moveit_servo": servo_yaml}
     controllers = ['joint_state_broadcaster']
 
@@ -162,20 +172,21 @@ def launch_setup(context, *args, **kwargs):
         launch_arguments={
             'robot_description': yaml.dump(moveit_config.robot_description),
             'ros2_control_params': ros2_control_params,
+            'ros_namespace': ros_namespace,
         }.items(),
     )
 
-    # joint state publisher node
-    joint_state_publisher_node = Node(
-        package='joint_state_publisher',
-        executable='joint_state_publisher',
-        name='joint_state_publisher',
-        output='screen',
-        parameters=[{'source_list': ['{}{}/joint_states'.format(prefix.perform(context), hw_ns.perform(context))]}],
-        remappings=[
-            ('follow_joint_trajectory', '{}/follow_joint_trajectory'.format(xarm_traj_controller)),
-        ],
-    )
+    # # joint state publisher node
+    # joint_state_publisher_node = Node(
+    #     package='joint_state_publisher',
+    #     executable='joint_state_publisher',
+    #     name='joint_state_publisher',
+    #     output='screen',
+    #     parameters=[{'source_list': ['{}{}/joint_states'.format(prefix.perform(context), hw_ns.perform(context))]}],
+    #     remappings=[
+    #         ('follow_joint_trajectory', '{}/follow_joint_trajectory'.format(xarm_traj_controller)),
+    #     ],
+    # )
 
     traj_controller_node = Node(
         package='controller_manager',
@@ -183,7 +194,19 @@ def launch_setup(context, *args, **kwargs):
         output='screen',
         arguments=[
             xarm_traj_controller,
-            '--controller-manager', '{}/controller_manager'.format(ros_namespace)
+            '--controller-manager', f'{cm_service_prefix}/controller_manager',
+            '--ros-args', '--log-level', 'warn'
+        ],
+    )
+    
+    joint_state_broadcaster = Node(
+        package='controller_manager',
+        executable='spawner',
+        output='screen',
+        arguments=[
+            'joint_state_broadcaster',
+            '--controller-manager', f'{cm_service_prefix}/controller_manager',
+            '--ros-args', '--log-level', 'warn'
         ],
     )
 
@@ -203,7 +226,7 @@ def launch_setup(context, *args, **kwargs):
     # Launch as much as possible in components
     container = ComposableNodeContainer(
         name='xarm_moveit_servo_container',
-        namespace='/',
+        namespace=cm_service_prefix if cm_service_prefix else '/',
         package='rclcpp_components',
         executable='component_container',
         composable_node_descriptions=[
@@ -217,7 +240,7 @@ def launch_setup(context, *args, **kwargs):
                 package='tf2_ros',
                 plugin='tf2_ros::StaticTransformBroadcasterNode',
                 name='static_tf2_broadcaster',
-                parameters=[{'child_frame_id': 'link_base', 'frame_id': 'world'}],
+                parameters=[{'child_frame_id': '{}{}'.format(prefix.perform(context), 'link_base'), 'frame_id': attach_to.perform(context)}],
             ),
             ComposableNode(
                 package='moveit_servo',
@@ -243,34 +266,57 @@ def launch_setup(context, *args, **kwargs):
             #     ],
             #     # extra_arguments=[{'use_intra_process_comms': True}],
             # ),
-            ComposableNode(
-                package='joy',
-                plugin='joy::Joy',
-                name='joy_node',
-                parameters=[
-                    # {'autorepeat_rate': 50.0},
-                ],
+            # ComposableNode(
+            #     package='joy',
+            #     plugin='joy::Joy',
+            #     name='joy_node',
+            #     parameters=[
+            #         # {'autorepeat_rate': 50.0},
+                # ],
                 # extra_arguments=[{'use_intra_process_comms': True}],
-            ),
+            # ),
         ],
         output='screen',
     )
 
-    joystick_node = Node(
-        package="xarm_moveit_servo",
-        executable="xarm_joystick_input_node",
-        name="xarm_joystick_input_node",
-        parameters=[
-            servo_params,
-            {
-                'dof': dof, 
-                'ros_queue_size': 10,
-                'joystick_type': joystick_type,
-            },
+    # joystick_node = Node(
+    #     package="xarm_moveit_servo",
+    #     executable="xarm_joystick_input_node",
+    #     name="xarm_joystick_input_node",
+    #     parameters=[
+    #         servo_params,
+    #         {
+    #             'dof': dof, 
+    #             'ros_queue_size': 10,
+    #             'joystick_type': joystick_type,
+    #         },
+    #     ],
+    #     output="screen",
+    # )
+    switch_service_name = [
+        '/',
+        ros_namespace,
+        '/servo_server/switch_command_type'
+        ]
+        
+    # service call to change command mode
+    switch_to_pose_cmd = ExecuteProcess(
+        cmd=[
+            'ros2', 'service', 'call',
+            switch_service_name,
+            'moveit_msgs/srv/ServoCommandType',
+            '{command_type: 2}'
         ],
-        output="screen",
+        output='screen'
     )
 
+    switch_mode_event = RegisterEventHandler(
+        OnProcessStart(
+            target_action=container,  # Reference to your Node action for servo
+            on_start=[switch_to_pose_cmd]
+        )
+    )
+    
     return [
         # RegisterEventHandler(
         #     event_handler=OnProcessExit(
@@ -278,12 +324,14 @@ def launch_setup(context, *args, **kwargs):
         #         on_exit=container,
         #     )
         # ),
-        rviz_node,
-        joint_state_publisher_node,
+        # rviz_node,
+        joint_state_broadcaster,
+        # joint_state_publisher_node,
         ros2_control_launch,
         container,
-        joystick_node,
+        # joystick_node,
         traj_controller_node,
+        switch_mode_event
     ] + controller_nodes
 
 
