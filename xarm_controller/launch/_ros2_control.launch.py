@@ -136,7 +136,11 @@ def launch_setup(context, *args, **kwargs):
             ros2_control_params,
             robot_params,
         ],
+        arguments=['--ros-args', '--log-level', 'warn'],
         output='screen',
+        remappings=[
+            ('~/robot_description', 'robot_description'),
+        ]
     )
 
     return [

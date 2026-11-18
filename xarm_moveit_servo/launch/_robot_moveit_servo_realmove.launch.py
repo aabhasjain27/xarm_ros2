@@ -29,6 +29,7 @@ def launch_setup(context, *args, **kwargs):
     report_type = LaunchConfiguration('report_type', default='normal')
     baud_checkset = LaunchConfiguration('baud_checkset', default=True)
     default_gripper_baud = LaunchConfiguration('default_gripper_baud', default=2000000)
+    use_global_description = LaunchConfiguration('use_global_description', default='false')
     
     dof = LaunchConfiguration('dof', default=7)
     robot_type = LaunchConfiguration('robot_type', default='xarm')
@@ -148,6 +149,23 @@ def launch_setup(context, *args, **kwargs):
     servo_params = {"moveit_servo": servo_yaml}
     controllers = ['joint_state_broadcaster']
 
+    
+    hardware_description_publisher = Node(
+        package='robot_state_publisher',
+        executable='robot_state_publisher',
+        name='hardware_description_publisher',
+        # namespace=ros_namespace,
+        parameters=[
+            moveit_config.robot_description,
+            {'publish_frequency': 0.0},
+        ],
+        remappings=[
+            ('/tf', '/unused_hardware_tf'),
+            ('/tf_static', '/unused_hardware_tf_static'),
+        ],
+        output='screen',
+    )
+        
     # rviz_config_file = PathJoinSubstitution([FindPackageShare(moveit_config_package_name), 'rviz', 'moveit.rviz'])
     rviz_config_file = PathJoinSubstitution([FindPackageShare('xarm_moveit_servo'), 'rviz', 'servo.rviz'])
     rviz_node = Node(
@@ -229,29 +247,32 @@ def launch_setup(context, *args, **kwargs):
         namespace=cm_service_prefix if cm_service_prefix else '/',
         package='rclcpp_components',
         executable='component_container',
-        composable_node_descriptions=[
-            ComposableNode(
-                package='robot_state_publisher',
-                plugin='robot_state_publisher::RobotStatePublisher',
-                name='robot_state_publisher',
-                parameters=[robot_description_parameters],
+        composable_node_descriptions=(
+                [] if use_global_description.perform(context).lower() == 'true' else [
+                    ComposableNode(
+                        package='robot_state_publisher',
+                        plugin='robot_state_publisher::RobotStatePublisher',
+                        name='robot_state_publisher',
+                        parameters=[robot_description_parameters],
+                    ),
+                ]
             ),
-            ComposableNode(
-                package='tf2_ros',
-                plugin='tf2_ros::StaticTransformBroadcasterNode',
-                name='static_tf2_broadcaster',
-                parameters=[{'child_frame_id': '{}{}'.format(prefix.perform(context), 'link_base'), 'frame_id': attach_to.perform(context)}],
-            ),
-            ComposableNode(
-                package='moveit_servo',
-                plugin='moveit_servo::ServoNode',
-                name='servo_server',
-                parameters=[
-                    servo_params,
-                    robot_description_parameters,
-                ],
+            # ComposableNode(
+            #     package='tf2_ros',
+            #     plugin='tf2_ros::StaticTransformBroadcasterNode',
+            #     name='static_tf2_broadcaster',
+            #     parameters=[{'child_frame_id': '{}{}'.format(prefix.perform(context), 'link_base'), 'frame_id': attach_to.perform(context)}],
+            # ),
+            # ComposableNode(
+            #     package='moveit_servo',
+            #     plugin='moveit_servo::ServoNode',
+            #     name='servo_server',
+            #     parameters=[
+            #         servo_params,
+            #         robot_description_parameters,
+            #     ],
                 # extra_arguments=[{'use_intra_process_comms': True}],
-            ),
+            # ),
             # ComposableNode(
             #     package='xarm_moveit_servo',
             #     plugin='xarm_moveit_servo::JoyToServoPub',
@@ -317,22 +338,15 @@ def launch_setup(context, *args, **kwargs):
         )
     )
     
+    global_mode = use_global_description.perform(context).lower() == 'true'
+    
     return [
-        # RegisterEventHandler(
-        #     event_handler=OnProcessExit(
-        #         target_action=traj_controller_node,
-        #         on_exit=container,
-        #     )
-        # ),
-        # rviz_node,
         joint_state_broadcaster,
-        # joint_state_publisher_node,
         ros2_control_launch,
-        container,
-        # joystick_node,
         traj_controller_node,
-        switch_mode_event
-    ] + controller_nodes
+    ] + (
+        [hardware_description_publisher] if global_mode else [container]
+    ) + controller_nodes
 
 
 def generate_launch_description():

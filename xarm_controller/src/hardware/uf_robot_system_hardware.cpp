@@ -258,8 +258,8 @@ namespace uf_robot_hardware
         req_switch_controller_ = std::make_shared<controller_manager_msgs::srv::SwitchController::Request>();
         res_switch_controller_ = std::make_shared<controller_manager_msgs::srv::SwitchController::Response>();
 
-        client_list_controller_ = hw_node_->create_client<controller_manager_msgs::srv::ListControllers>("/controller_manager/list_controllers");
-        client_switch_controller_ = hw_node_->create_client<controller_manager_msgs::srv::SwitchController>("/controller_manager/switch_controller");
+        client_list_controller_ = hw_node_->create_client<controller_manager_msgs::srv::ListControllers>("controller_manager/list_controllers");
+        client_switch_controller_ = hw_node_->create_client<controller_manager_msgs::srv::SwitchController>("controller_manager/switch_controller");
 
         for (uint i = 0; i < position_states_.size(); i++) {
             if (std::isnan(position_states_[i])) {
@@ -377,8 +377,28 @@ namespace uf_robot_hardware
                 cmds_float_[i] = (float)position_cmds_[i];
             }
             curr_write_time_ = node_->get_clock()->now();
+            double max_joint_error = 0.0;
+            for (size_t i = 0; i < position_cmds_.size(); ++i) {
+                max_joint_error = std::max(
+                    max_joint_error,
+                    std::abs(position_cmds_[i] - position_states_[i]));
+            }
+
+            if (max_joint_error > 0.5) {
+                RCLCPP_ERROR_THROTTLE(
+                    LOGGER, *node_->get_clock(), 1000,
+                    "Joint command mismatch: max error = %.4f rad",
+                    max_joint_error);
+            }
             if (curr_write_time_.seconds() - prev_write_time_.seconds() > 1 || _check_cmds_is_change(prev_cmds_float_, cmds_float_)) {
                 // RCLCPP_INFO(LOGGER, "[%s] positon: %s", robot_ip_.c_str(), pos_str.c_str());
+                if (max_joint_error > 0.5) {
+                    RCLCPP_ERROR_THROTTLE(
+                        LOGGER, *node_->get_clock(), 1000,
+                        "ServoJ command blocked: joint mismatch %.4f rad",
+                        max_joint_error);
+                    return hardware_interface::return_type::OK;
+                }
                 cmd_ret = xarm_driver_.arm->set_servo_angle_j(cmds_float_, 0, 0, 0);
                 if (cmd_ret != 0) {
                     RCLCPP_WARN(LOGGER, "[%s] set_servo_angle_j, ret= %d", robot_ip_.c_str(), cmd_ret);
@@ -398,29 +418,54 @@ namespace uf_robot_hardware
     void UFRobotSystemHardware::_deactivate_controller(void) {
         if(reactivate_controller_later_)
             return;
-        // RCLCPP_INFO(LOGGER, "DEACTIVATE CONTROLLER!! ");
+
         int ret = _call_request(client_list_controller_, req_list_controller_, res_list_controller_);
-        bool valid_operation = false;
-        if (ret == 0 && res_list_controller_->controller.size() > 0) {
-            req_switch_controller_->activate_controllers.resize(0);
-            req_switch_controller_->deactivate_controllers.resize(res_list_controller_->controller.size());
-            for (uint i = 0; i < res_list_controller_->controller.size(); i++) {
-                // RCLCPP_ERROR(LOGGER, "STATE: %s", res_list_controller_->controller[i].state.c_str());
-                if(res_list_controller_->controller[i].state == std::string("active")){
-                // for situation of initial launch with emg stop pressed, launch file will activate controller and it takes a while
-                    valid_operation = true;
-                }
-                // req_switch_controller_->activate_controllers[i] = res_list_controller_->controller[i].name;
-                req_switch_controller_->deactivate_controllers[i] = res_list_controller_->controller[i].name;
-            }
-            req_switch_controller_->strictness = controller_manager_msgs::srv::SwitchController::Request::BEST_EFFORT;
-            req_switch_controller_->timeout = rclcpp::Duration::from_seconds(2.0);
-            if(valid_operation)
-            {
-                _call_request(client_switch_controller_, req_switch_controller_, res_switch_controller_);
-                reactivate_controller_later_ = true; // Not setting this indicator until activated controller disabled!
-            }
+        if (ret != 0)
+            return;
+
+        // RCLCPP_INFO(LOGGER, "DEACTIVATE CONTROLLER!! ");
+        req_switch_controller_->activate_controllers.clear();
+        req_switch_controller_->deactivate_controllers.clear();
+
+        for (const auto& controller : res_list_controller_->controller)
+        {
+            if (controller.type == "joint_state_broadcaster/JointStateBroadcaster")
+                continue;
+            if (controller.type == "joint_trajectory_controller/JointTrajectoryController" && controller.state == "active")
+                req_switch_controller_->deactivate_controllers.push_back(controller.name);
         }
+
+        if (req_switch_controller_->deactivate_controllers.empty())
+            return;
+        req_switch_controller_->strictness = controller_manager_msgs::srv::SwitchController::Request::BEST_EFFORT;
+        req_switch_controller_->timeout = rclcpp::Duration::from_seconds(2.0);
+
+        ret = _call_request(client_switch_controller_, req_switch_controller_, res_switch_controller_);
+
+        if (ret == 0 && res_switch_controller_ ->ok){
+            reactivate_controller_later_ = true;
+        }
+        // bool valid_operation = false;
+        // if (ret == 0 && res_list_controller_->controller.size() > 0) {
+        //     req_switch_controller_->activate_controllers.resize(0);
+        //     req_switch_controller_->deactivate_controllers.resize(res_list_controller_->controller.size());
+        //     for (uint i = 0; i < res_list_controller_->controller.size(); i++) {
+        //         // RCLCPP_ERROR(LOGGER, "STATE: %s", res_list_controller_->controller[i].state.c_str());
+        //         if(res_list_controller_->controller[i].state == std::string("active")){
+        //         // for situation of initial launch with emg stop pressed, launch file will activate controller and it takes a while
+        //             valid_operation = true;
+        //         }
+        //         // req_switch_controller_->activate_controllers[i] = res_list_controller_->controller[i].name;
+        //         req_switch_controller_->deactivate_controllers[i] = res_list_controller_->controller[i].name;
+        //     }
+        //     req_switch_controller_->strictness = controller_manager_msgs::srv::SwitchController::Request::BEST_EFFORT;
+        //     req_switch_controller_->timeout = rclcpp::Duration::from_seconds(2.0);
+        //     if(valid_operation)
+        //     {
+        //         _call_request(client_switch_controller_, req_switch_controller_, res_switch_controller_);
+        //         reactivate_controller_later_ = true; // Not setting this indicator until activated controller disabled!
+        //     }
+        // }
     }
 
     void UFRobotSystemHardware::_activate_controller(void) {
