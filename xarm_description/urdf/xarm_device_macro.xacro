@@ -42,6 +42,7 @@
     mesh_suffix:='stl' 
     kinematics_suffix:=''
     gripper_version:='G1'
+    initial_positions:='0.0 0.0 0.0 0.0 0.0 0.0 0.0'
     "
     > 
 
@@ -208,7 +209,8 @@
           model_num="${model_num}"
           inertial_params_filename="${inertial_params_filename}"
           kinematics_params_filename="${kinematics_params_filename}"
-          hard_interface="${hard_interface}" />
+          hard_interface="${hard_interface}"
+          initial_positions="${initial_positions}" />
       </xacro:unless>
     </xacro:unless>
 

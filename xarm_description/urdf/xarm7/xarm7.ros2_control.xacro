@@ -11,12 +11,14 @@
     joint4_lower_limit:=${-0.19198}  joint4_upper_limit:=${3.927}
     joint5_lower_limit:=${-2.0*pi}  joint5_upper_limit:=${2.0*pi}
     joint6_lower_limit:=${-1.69297}  joint6_upper_limit:=${pi}
-    joint7_lower_limit:=${-2.0*pi}  joint7_upper_limit:=${2.0*pi}">
+    joint7_lower_limit:=${-2.0*pi}  joint7_upper_limit:=${2.0*pi}
+    initial_positions:='0.0 0.0 0.0 0.0 0.0 0.0 0.0'">
+    <xacro:property name="init_pos_list" value="${initial_positions.split()}"/>
     <ros2_control name="${prefix}${ros2_control_plugin}" type="system">
       <hardware>
         <plugin>${ros2_control_plugin}</plugin>
         <xacro:if value="${ros2_control_plugin == 'uf_robot_hardware/UFRobotSystemHardware'}">
-          <param name="hw_ns">${prefix}${hw_ns}</param>
+          <param name="hw_ns">${hw_ns}</param>
           <param name="velocity_control">${velocity_control}</param>
           <param name="prefix">P${prefix}</param>
           <param name="robot_ip">R${robot_ip}</param>
@@ -38,7 +40,11 @@
           <param name="min">-3.14</param>
           <param name="max">3.14</param>
         </command_interface>
-        <state_interface name="position"/>
+        <state_interface name="position">
+          <xacro:if value="${ros2_control_plugin == 'uf_robot_hardware/UFRobotFakeSystemHardware' and len(init_pos_list) == 7}">
+            <param name="initial_value">${init_pos_list[0]}</param>
+          </xacro:if>
+        </state_interface>
         <state_interface name="velocity"/>
         <!-- <state_interface name="effort"/> -->
       </joint>
@@ -51,7 +57,11 @@
           <param name="min">-3.14</param>
           <param name="max">3.14</param>
         </command_interface>
-        <state_interface name="position"/>
+        <state_interface name="position">
+          <xacro:if value="${ros2_control_plugin == 'uf_robot_hardware/UFRobotFakeSystemHardware' and len(init_pos_list) == 7}">
+            <param name="initial_value">${init_pos_list[1]}</param>
+          </xacro:if>
+        </state_interface>
         <state_interface name="velocity"/>
         <!-- <state_interface name="effort"/> -->
       </joint>
@@ -64,7 +74,11 @@
           <param name="min">-3.14</param>
           <param name="max">3.14</param>
         </command_interface>
-        <state_interface name="position"/>
+        <state_interface name="position">
+          <xacro:if value="${ros2_control_plugin == 'uf_robot_hardware/UFRobotFakeSystemHardware' and len(init_pos_list) == 7}">
+            <param name="initial_value">${init_pos_list[2]}</param>
+          </xacro:if>
+        </state_interface>
         <state_interface name="velocity"/>
         <!-- <state_interface name="effort"/> -->
       </joint>
@@ -77,7 +91,11 @@
           <param name="min">-3.14</param>
           <param name="max">3.14</param>
         </command_interface>
-        <state_interface name="position"/>
+        <state_interface name="position">
+          <xacro:if value="${ros2_control_plugin == 'uf_robot_hardware/UFRobotFakeSystemHardware' and len(init_pos_list) == 7}">
+            <param name="initial_value">${init_pos_list[3]}</param>
+          </xacro:if>
+        </state_interface>
         <state_interface name="velocity"/>
         <!-- <state_interface name="effort"/> -->
       </joint>
@@ -90,7 +108,11 @@
           <param name="min">-3.14</param>
           <param name="max">3.14</param>
         </command_interface>
-        <state_interface name="position"/>
+        <state_interface name="position">
+          <xacro:if value="${ros2_control_plugin == 'uf_robot_hardware/UFRobotFakeSystemHardware' and len(init_pos_list) == 7}">
+            <param name="initial_value">${init_pos_list[4]}</param>
+          </xacro:if>
+        </state_interface>
         <state_interface name="velocity"/>
         <!-- <state_interface name="effort"/> -->
       </joint>
@@ -103,7 +125,11 @@
           <param name="min">-3.14</param>
           <param name="max">3.14</param>
         </command_interface>
-        <state_interface name="position"/>
+        <state_interface name="position">
+          <xacro:if value="${ros2_control_plugin == 'uf_robot_hardware/UFRobotFakeSystemHardware' and len(init_pos_list) == 7}">
+            <param name="initial_value">${init_pos_list[5]}</param>
+          </xacro:if>
+        </state_interface>
         <state_interface name="velocity"/>
         <!-- <state_interface name="effort"/> -->
       </joint>
@@ -116,7 +142,11 @@
           <param name="min">-3.14</param>
           <param name="max">3.14</param>
         </command_interface>
-        <state_interface name="position"/>
+        <state_interface name="position">
+          <xacro:if value="${ros2_control_plugin == 'uf_robot_hardware/UFRobotFakeSystemHardware' and len(init_pos_list) == 7}">
+            <param name="initial_value">${init_pos_list[6]}</param>
+          </xacro:if>
+        </state_interface>
         <state_interface name="velocity"/>
         <!-- <state_interface name="effort"/> -->
       </joint>

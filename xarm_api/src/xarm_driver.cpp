@@ -156,7 +156,7 @@ namespace xarm_api
         std::string hw_ns;
         node_->get_parameter_or("hw_ns", hw_ns, std::string("xarm"));
         // hw_ns = prefix + hw_ns;
-        hw_node_ = node_->create_sub_node(hw_ns);
+        hw_node_ = hw_ns.empty() ? node_ : node_->create_sub_node(hw_ns);
         node_->get_parameter_or("dof", dof_, 7);
         node_->get_parameter_or("report_type", report_type_, std::string("normal"));
 

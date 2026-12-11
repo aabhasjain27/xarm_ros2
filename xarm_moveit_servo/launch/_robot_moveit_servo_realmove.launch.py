@@ -35,6 +35,7 @@ def launch_setup(context, *args, **kwargs):
     robot_type = LaunchConfiguration('robot_type', default='xarm')
     prefix = LaunchConfiguration('prefix', default='')
     hw_ns = LaunchConfiguration('hw_ns', default='xarm')
+    ros_namespace_cfg = LaunchConfiguration('ros_namespace', default='')
     limited = LaunchConfiguration('limited', default=True)
     effort_control = LaunchConfiguration('effort_control', default=False)
     velocity_control = LaunchConfiguration('velocity_control', default=False)
@@ -69,7 +70,7 @@ def launch_setup(context, *args, **kwargs):
     # 2: xbox360 wireless
     # 3: spacemouse wireless
     # joystick_type = LaunchConfiguration('joystick_type', default=1)
-    raw_ns = hw_ns.perform(context)
+    raw_ns = ros_namespace_cfg.perform(context) or hw_ns.perform(context)
     ros_namespace = raw_ns.strip('/')
     cm_service_prefix = f'/{ros_namespace}' if ros_namespace else ''
     
@@ -296,7 +297,7 @@ def launch_setup(context, *args, **kwargs):
                 # ],
                 # extra_arguments=[{'use_intra_process_comms': True}],
             # ),
-        ],
+        # ],
         output='screen',
     )
 

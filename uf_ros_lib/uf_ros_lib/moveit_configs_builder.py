@@ -255,6 +255,7 @@ class MoveItConfigsBuilder(ParameterBuilder):
         attach_rpy = get_list_param_str('attach_rpy', '0 0 0')
         mesh_suffix = get_param_str('mesh_suffix', 'stl')
         kinematics_suffix = get_param_str('kinematics_suffix', '')
+        initial_positions = get_list_param_str('initial_positions', '0.0 0.0 0.0 0.0 0.0 0.0 0.0')
         ros2_control_plugin = get_param_str('ros2_control_plugin', 'uf_robot_hardware/UFRobotSystemHardware')
         ros2_control_params = get_param_str('ros2_control_params', '')
         gripper_version = get_param_str('gripper_version', 'G1')
@@ -303,6 +304,7 @@ class MoveItConfigsBuilder(ParameterBuilder):
             'attach_rpy': attach_rpy,
             'mesh_suffix': mesh_suffix,
             'kinematics_suffix': kinematics_suffix,
+            'initial_positions': initial_positions,
             'ros2_control_plugin': ros2_control_plugin,
             'ros2_control_params': ros2_control_params,
             'gripper_version': gripper_version,
