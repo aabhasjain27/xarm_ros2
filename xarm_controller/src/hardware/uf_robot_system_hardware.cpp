@@ -182,6 +182,7 @@ namespace uf_robot_hardware
         
         position_states_.resize(info_.joints.size(), std::numeric_limits<double>::quiet_NaN());
         velocity_states_.resize(info_.joints.size(), std::numeric_limits<double>::quiet_NaN());
+        effort_states_.resize(info_.joints.size(), std::numeric_limits<double>::quiet_NaN());
         position_cmds_.resize(info_.joints.size(), std::numeric_limits<double>::quiet_NaN());
         velocity_cmds_.resize(info_.joints.size(), std::numeric_limits<double>::quiet_NaN());
 
@@ -227,6 +228,13 @@ namespace uf_robot_hardware
                 info_.joints[i].name, hardware_interface::HW_IF_POSITION, &position_states_[i]));
             state_interfaces.emplace_back(hardware_interface::StateInterface(
                 info_.joints[i].name, hardware_interface::HW_IF_VELOCITY, &velocity_states_[i]));
+            for (const auto & state_if : info_.joints[i].state_interfaces) {
+                if (state_if.name == hardware_interface::HW_IF_EFFORT) {
+                    state_interfaces.emplace_back(hardware_interface::StateInterface(
+                        info_.joints[i].name, hardware_interface::HW_IF_EFFORT, &effort_states_[i]));
+                    break;
+                }
+            }
         }
 
         return state_interfaces;
@@ -311,7 +319,7 @@ namespace uf_robot_hardware
             for (int j = 0; j < info_.joints.size(); j++) {
                 position_states_[j] = joint_state_msg_->position[j];
                 velocity_states_[j] = joint_state_msg_->velocity[j];
-                // effort_states_[j] = joint_state_msg_->effort[j];
+                effort_states_[j] = joint_state_msg_->effort[j];
             }
             if (!initialized_) {
                 for (uint i = 0; i < position_states_.size(); i++) {
